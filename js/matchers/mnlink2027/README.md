@@ -10,20 +10,28 @@ In order, padded with underscores.
 
 | Component | Width | Source | Compared with goldrush2024 |
 |---|---|---|---|
-| Title | 70 | series title (if there is a volume number and the title lacks it), 245$a, first 245$p or distinctive 245$b | volume numbers removed; 245$b only as described below |
+| Title | 70 | 245$a (series title if it is empty), first 245$p or distinctive 245$b | volume numbers removed; 245$b only as described below |
 | Year | 4 | 008, 264$c, 260$c | same |
 | Edition | 7 | 250 | number (3), then flags `r` revised, `a` abridged, `x` extended (film), `m` remaster or anniversary (music) |
 | Publisher | 5 | 264$b, 260$b | normalized; blank for film and sound (leader/06 g, i, j) |
 | Type of record | 1 | Leader/06 | always one character |
 | Title part | 30 | 245$p after the first | same |
-| Volume | 8 | 245$n, 245$b, 490, 440, 8XX$v, 245$a | replaces title number |
+| Volume | 8 | 245$n, 245$b, 245$a, then 490, 440, 8XX$v if 245$a is only the series title | replaces title number |
 | Author | 5 | 100, 110, 111, 130 $a | no 130 for film (leader/06 g) |
 | Inclusive dates | 15 | 245$f | same |
 | Format | 1 | see below | new: `l` large print, `b` Blu-ray |
+| Version | 3 | 300$a or 008/18-20; 753, 250, 538 | new: running time for film without a season number, console for games (leader/06 m). See below |
 | Government document number | varies | 086$a | same |
 | Electronic | 1 | 338, 008, 007, 337, then text | coded fields first |
 
 Pagination is gone.
+
+## Version values
+
+These keep apart different works with the same title and year.
+
+- `6`, `7`, `9`: a film's running time, to the nearest 15 minutes (90, 105, 135). `tv`: over four hours. This separates the 1992 and 2019 "Aladdin", both released on disc in 2019. Blank if there is a season number, because those times vary more, or if no time is given.
+- `nsw`, `ps5`, `xb1`: a game's console.
 
 ## Volume values
 
@@ -46,7 +54,7 @@ The hash is made from 001 + 003, so editing other fields doesn't move the record
 
 - **245$b** is used when there is no volume number and no 245$p, so that "The Sandman : worlds' end" and "The Sandman : a game of you" stay apart. Generic subtitles ("a novel", "the graphic novel"), parallel titles after "=" and packaging are ignored. MNLINK chose this over dropping 245$b altogether. The cost is that "Dunkirk" and "Dunkirk : a race against time" don't match.
 - **8XX series titles** come from $t in 800, 810 and 811, because $a there is a person or body. 830 uses $a.
-- **Series words** such as "graphix" and "graphic novel" are dropped from the end of the series title. Otherwise "Animorphs graphix" never equals "Animorphs". Imprint series ("Shonen Jump") are not put in front of the title.
+- **Series words** such as "graphix" and "graphic novel" are dropped from the end of the series title. Otherwise "Animorphs graphix" never equals "Animorphs".
 - **440** counts as a series field, like 490.
 - **Ranges and discs** stay in the volume, so that "Books 1-8" is not book 1 and one disc is not the whole season.
 - **Large print** is also recognized in 245 (including $h), 260/264, 650 and 655. 245$h is only read as evidence and is not in the key.
@@ -56,7 +64,10 @@ The hash is made from 001 + 003, so editing other fields doesn't move the record
 ## Known limits
 
 - The title is cut at 70 characters, as in goldrush2024, so works that differ only after that point match.
-- **The series title is put in front of the title only when there is a volume number.** So "Pride and prejudice" matches with or without an unnumbered 490 "Penguin classics", but a numbered one ("Penguin classics ; 45") doesn't match a copy without the number. "The message" with an unnumbered 490 "Animorphs" doesn't match "Animorphs. The message".
+- **The series fields count only when 245$a is just the series title**, as in "Demon slayer" with 490 "Demon slayer ; 16". Otherwise a novel would be split by whether, and how, the cataloger entered the series: "Bark of night" with and without "Andy Carpenter ; 19". The cost is that "The message" with 490 "Animorphs ; 4" doesn't match "Animorphs. 4, The message".
+- Two copies of one film don't match if their running times round to different quarter hours (124 and 130 minutes), or if only one gives a time.
+- For film, a plain number at the end of 245$a is part of the title: "The equalizer 3" is not season 3 of "The equalizer". So "Cars 3" doesn't match "Cars" with $n "3".
+- A first volume named after its series ("Wingbearer" with 490 "Wingbearer ; 1") doesn't match a copy with no series field.
 - An unnumbered volume with no series field and no imprint in 250 can't be recognized, so it can match other such volumes.
 - DVD, VHS and other video share one format value. So do CD, cassette and other audio. 3D and 4K discs count as ordinary Blu-ray.
 - Records with miscoded Leader/06 stay apart.

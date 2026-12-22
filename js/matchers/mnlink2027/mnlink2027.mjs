@@ -31,8 +31,8 @@ const PUBLISHER_NOISE_WORDS = new Set([
   'entertainment',
 ]);
 
-// Imprint or packaging series. These say nothing about which work it is, so they are never put in
-// front of the title. An entry matches the whole series title or its leading words.
+// Imprint or packaging series. These say nothing about which work it is, so they are not treated as
+// series titles. An entry matches the whole series title or its leading words.
 const IMPRINT_SERIES = [
   'shonen jump',
   'shonen sunday',
@@ -46,6 +46,23 @@ const IMPRINT_SERIES = [
 // Imprints of multi-volume series, looked for in series fields and 250. A record that names one, but
 // has no volume number or part title, could be any volume.
 const MULTIVOLUME_IMPRINTS = ['shonen jump', 'shonen sunday', 'shojo beat', 'viz', 'yen on'];
+
+// Game consoles, in the order to look for them. A disc for both Xbox One and Series X is "xb1".
+const GAME_PLATFORMS = [
+  ['ns2', /\bswitch 2\b/],
+  ['nsw', /\bswitch\b/],
+  ['ps5', /\bplaystation 5\b|\bps5\b/],
+  ['ps4', /\bplaystation 4\b|\bps4\b/],
+  ['ps3', /\bplaystation 3\b|\bps3\b/],
+  ['ps2', /\bplaystation 2\b|\bps2\b/],
+  ['xb1', /\bxbox one\b/],
+  ['xbs', /\bxbox series\b/],
+  ['360', /\bxbox 360\b/],
+  ['wiu', /\bwii u\b/],
+  ['wii', /\bwii\b/],
+  ['3ds', /\b3ds\b/],
+  ['nds', /\bnintendo ds\b/],
+];
 
 // Dropped from the end of a series title: "Animorphs graphix" is the "Animorphs" series.
 const SERIES_QUALIFIERS = new Set([
@@ -648,7 +665,20 @@ function getSeries(record) {
     );
 }
 
-function getVolume(record, title, series) {
+function findTitleVolume(title, typeOfRecord) {
+  // For film, a plain number at the end belongs to the title: "The equalizer 3" is not season 3 of
+  // "The equalizer", and "The 100" is not volume 100.
+  if (
+    typeOfRecord === 'g' &&
+    !TRAILING_UNITS_REGEX.test(title) &&
+    /\s\d{1,3}[\s.,:;/=]*$/.test(title)
+  ) {
+    return null;
+  }
+  return findTrailingVolume(title);
+}
+
+function getVolume(record, title, series, typeOfRecord) {
   // The first source with a volume number wins.
   const numbers = getSubfieldValues(record, ['245'], ['n']);
   let volume = parseVolume(numbers.join(' ; '));
@@ -667,6 +697,19 @@ function getVolume(record, title, series) {
     return volume;
   }
 
+  volume = findTitleVolume(title, typeOfRecord)?.volume;
+  for (const words of series) {
+    volume ??= findVolumeAfterSeries(title, words)?.volume;
+  }
+  if (volume) {
+    return volume;
+  }
+
+  // The series fields count only when the title doesn't say which work this is. Many records of
+  // the same novel leave the series number out, or name the series differently.
+  if (!isSeriesTitle(record, title, series)) {
+    return null;
+  }
   for (const tag of ['490', '440', '830', '800', '810', '811']) {
     for (const value of getSubfieldValues(record, [tag], ['v'])) {
       volume = parseVolume(value);
@@ -684,20 +727,15 @@ function getVolume(record, title, series) {
       }
     }
   }
-
-  volume = findTrailingVolume(title)?.volume;
-  for (const words of series) {
-    volume ??= findVolumeAfterSeries(title, words)?.volume;
-  }
-  return volume ?? null;
+  return null;
 }
 
-function removeVolume(title, series, volume) {
+function removeVolume(title, series, volume, typeOfRecord) {
   if (!volume) {
     return title;
   }
   const candidates = [
-    findTrailingVolume(title),
+    findTitleVolume(title, typeOfRecord),
     ...series.map((words) => findVolumeAfterSeries(title, words)),
   ];
   const found = candidates.find((candidate) => candidate?.volume === volume);
@@ -711,9 +749,8 @@ function removeVolume(title, series, volume) {
   return title;
 }
 
-function isUnidentifiedVolume(record, title, series) {
-  // True if the title is only the name of a series, so there is no telling which volume this is.
-  // Only for records with no volume number and no 245$p.
+function isSeriesTitle(record, title, series) {
+  // True if 245$a is only the name of a series, so it doesn't say which volume this is.
   if (toWords(title).length === 0) {
     return true;
   }
@@ -769,7 +806,7 @@ function doVolume(record, title, series, volume) {
     if (numbers && toWords(title).length > 0) {
       // A $n that isn't a number ("Series A"). The same text matches, different texts don't.
       fieldStr = `n${shortHash(numbers, VOLUME_WIDTH - 1)}`;
-    } else if (!hasPart && isUnidentifiedVolume(record, title, series)) {
+    } else if (!hasPart && isSeriesTitle(record, title, series)) {
       // Keep it in a cluster of its own.
       fieldStr = `u${shortHash(getRecordIdentity(record), VOLUME_WIDTH - 1)}`;
     }
@@ -804,18 +841,10 @@ function getSubtitle(record, title, typeOfRecord) {
 }
 
 function getTitlePieces(record, title, series, volume, subtitle) {
-  // Series title, 245$a, then the first 245$p or subtitle. The series title is only for records with
-  // a volume number whose title doesn't have it already. Without a number it would split ordinary
-  // books by whether the cataloger entered the series ("Penguin classics").
+  // 245$a, then the first 245$p or subtitle. The series title is used only when 245$a is empty.
+  // Anywhere else it would split a book by whether, and how, the cataloger entered the series.
   const pieces = [title, getRelevantSubField(record, '245', 'p') ?? subtitle];
-  const titleWords = toWords(title);
-  if (['the', 'a', 'an'].includes(titleWords[0])) {
-    titleWords.shift();
-  }
-  const isSame = series.some(
-    (words) => startsWithWords(titleWords, words) || startsWithWords(words, titleWords),
-  );
-  if (volume && series.length > 0 && !isSame) {
+  if (volume && series.length > 0 && toWords(title).length === 0) {
     pieces.unshift(series[0].join(' '));
   }
   return pieces;
@@ -963,6 +992,47 @@ function doFormat(record, typeOfRecord) {
   return isLargePrint ? 'l' : '_';
 }
 
+function getRunningTime(record) {
+  // Minutes, from 300$a ("1 videodisc (1 hr., 50 min.)"), else 008/18-20. Null if not given.
+  const extent = getText(record, ['300'], ['a']);
+  const hours = extent.match(/(\d{1,2})\s*(?:hrs?|hours?)\b[.,\s]*(?:and\s+)?(?:(\d{1,2})\s*min)?/);
+  if (hours) {
+    return Number(hours[1]) * 60 + Number(hours[2] ?? 0);
+  }
+  const minutes = extent.match(/(\d{1,4})\s*min/)?.[1];
+  const coded = getControlFields(record, '008')[0]?.substring(18, 21);
+  return Number(minutes ?? (/^\d{3}$/.test(coded) ? coded : 0)) || null;
+}
+
+function getPlatform(record) {
+  // The console a game is for, from the first field that names one.
+  for (const tag of ['753', '250', '538']) {
+    const text = getText(record, [tag]);
+    const platform = GAME_PLATFORMS.find(([, regex]) => regex.test(text));
+    if (platform) {
+      return platform[0];
+    }
+  }
+  return '';
+}
+
+function doVersion(record, typeOfRecord, volume) {
+  // Tells apart different works, or versions, with the same title and year.
+  let fieldStr = '';
+  if (typeOfRecord === 'm') {
+    fieldStr = getPlatform(record);
+  } else if (typeOfRecord === 'g' && !volume) {
+    // Films: running time to the nearest 15 minutes, because copies differ by a minute or so.
+    // Longer than four hours is a series. Not used with a season number: those times vary more.
+    const minutes = getRunningTime(record);
+    if (minutes) {
+      const quarters = Math.max(1, Math.round(minutes / 15));
+      fieldStr = quarters > 16 ? 'tv' : `${quarters}`;
+    }
+  }
+  return padContent(fieldStr, 3);
+}
+
 function doElectronicIndicator(record, typeOfRecord) {
   // Coded fields first, then free text.
   if (getSubfieldValues(record, ['338'], ['b']).some((value) => value.trim() === 'cr')) {
@@ -1007,13 +1077,21 @@ export function matchkey(record) {
   const typeOfRecord = doTypeOfRecord(marcObj.leader);
   const series = getSeries(marcObj);
   const title = normalizeAndUnaccent(getRelevantSubField(marcObj, '245', 'a')) ?? '';
-  const volume = getVolume(marcObj, title, series);
+  const volume = getVolume(marcObj, title, series, typeOfRecord);
   // Without a volume number or part title, 245$b may be all that tells two works apart:
   // "The Sandman : worlds' end" and "The Sandman : a game of you".
   const subtitle = volume ? '' : getSubtitle(marcObj, title, typeOfRecord);
 
   const components = [
-    doTitle(getTitlePieces(marcObj, removeVolume(title, series, volume), series, volume, subtitle)), // 70
+    doTitle(
+      getTitlePieces(
+        marcObj,
+        removeVolume(title, series, volume, typeOfRecord),
+        series,
+        volume,
+        subtitle,
+      ),
+    ), // 70
     doPublicationYear([
       getField(marcObj, '008'),
       getRelevantSubField(marcObj, '264', 'c'),
@@ -1033,6 +1111,7 @@ export function matchkey(record) {
     ]), // 5
     doInclusiveDates(getRelevantSubField(marcObj, '245', 'f')), // 15
     doFormat(marcObj, typeOfRecord), // 1
+    doVersion(marcObj, typeOfRecord, volume), // 3
     doGDCN(getRelevantSubField(marcObj, '086', 'a')), // variable
     doElectronicIndicator(marcObj, typeOfRecord), // 1
   ];

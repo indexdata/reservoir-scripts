@@ -75,7 +75,8 @@ checkDifferent(
 checkSame('penguin-classics-1', 'penguin-classics-2', 'penguin-classics-no-490');
 checkDifferent('lumberjanes-1', 'lumberjanes-3');
 checkSame('komi-3-1', 'komi-3-2', 'komi-3-3', 'komi-3-4');
-checkSame('animorphs-4-series', 'animorphs-4-title');
+// The series is in the title of one, and only in 490 of the other. See the README.
+checkDifferent('animorphs-4-series', 'animorphs-4-title');
 
 checkDifferent('dunkirk-1958', 'dunkirk-2017-dvd', 'dunkirk-2017-bluray');
 checkSame('dunkirk-2017-dvd', 'dunkirk-2017-dvd-special', 'dunkirk-2017-dvd-130');
@@ -108,6 +109,7 @@ const POSITIONS = {
   type: [86, 87],
   volume: [117, 125],
   format: [145, 146],
+  version: [146, 149],
 };
 
 function component(name, type, fields) {
@@ -267,14 +269,59 @@ for (const [series, expected] of [
   [['830', { a: 'Animorphs graphix ;' }, { v: '4.' }], '4'],
   [['800', { a: 'Applegate, Katherine.' }, { t: 'Animorphs ;' }, { v: 'bk. 4.' }], '4'],
 ]) {
+  // The series number counts when the title is only the series title.
+  for (const title of [[{ a: 'Animorphs' }], [{ a: 'Animorphs.' }, { p: 'The message' }]]) {
+    check(
+      `volume in ${JSON.stringify([title, series])}`,
+      component('volume', 'a', [['245', ...title], series]),
+      expected,
+    );
+  }
+  // It doesn't when the title says which book this is.
   const fields = [['245', { a: 'The message' }], series];
-  check(`volume in ${JSON.stringify(series)}`, component('volume', 'a', fields), expected);
-  check(
-    `title with ${JSON.stringify(series)}`,
-    component('title', 'a', fields),
-    'animorphsmessage',
-  );
+  check(`no volume with ${JSON.stringify(series)}`, component('volume', 'a', fields), '');
+  check(`title with ${JSON.stringify(series)}`, component('title', 'a', fields), 'message');
 }
+
+// The same novel, with the series number missing, or the series named or numbered differently.
+for (const [title, ...seriesFields] of [
+  [
+    'Bark of night',
+    ['490', { a: 'An Andy Carpenter novel ;' }, { v: '19' }],
+    ['490', { a: 'Andy Carpenter' }],
+  ],
+  [
+    'Escape',
+    ['490', { a: 'Billy Harney ;' }, { v: '3' }],
+    ['490', { a: 'A Billy Harney thriller ;' }, { v: '3' }],
+  ],
+  [
+    'Desert star',
+    ['490', { a: 'Harry Bosch novels ;' }, { v: '24' }],
+    ['490', { a: 'Renee Ballard ;' }, { v: '5' }],
+  ],
+  ['Grumpy monkey too many bugs', ['490', { a: 'Step into reading. Step 2' }]],
+]) {
+  const plain = [['245', { a: title }]];
+  for (const field of seriesFields) {
+    for (const name of ['title', 'volume']) {
+      check(
+        `${name} unaffected by series: ${title} ${JSON.stringify(field)}`,
+        component(name, 'a', [...plain, field]),
+        component(name, 'a', plain),
+      );
+    }
+  }
+}
+// A number in the title itself still counts.
+check(
+  'volume in 245 wins over 490',
+  component('volume', 'a', [
+    ['245', { a: 'Animorphs.' }, { n: '4' }],
+    ['490', { a: 'Graphix ;' }, { v: '12' }],
+  ]),
+  '4',
+);
 
 for (const [name, expected] of [
   ['VIZ Media, LLC,', 'viz'],
@@ -321,6 +368,72 @@ for (const [type, field, expected] of [
   );
 }
 
+// Same title and year, but different works or versions.
+
+for (const [type, extent, expected] of [
+  ['g', '1 videodisc (approximately 128 min.)', '9'],
+  ['g', '1 videodisc (ca. 90 min.)', '6'],
+  ['g', '1 videodisc (89 minutes)', '6'],
+  ['g', '1 videodisc (1 hr., 50 min.)', '7'],
+  ['g', '1 videodisc (2 hours)', '8'],
+  ['g', '2 videodiscs (285 min.)', 'tv'],
+  ['g', '1 videodisc', ''],
+  ['i', '4 audio discs (300 min.)', ''],
+]) {
+  check(
+    `running time: ${type} ${extent}`,
+    component('version', type, [
+      ['245', { a: 'Title' }],
+      ['300', { a: extent }],
+    ]),
+    expected,
+  );
+}
+check(
+  'running time from 008',
+  component('version', 'g', [
+    ['008', '210504s2017    nyu110            vleng d'],
+    ['245', { a: 'Title' }],
+  ]),
+  '7',
+);
+check(
+  'running time not used with a season number',
+  component('version', 'g', [
+    ['245', { a: 'Title.' }, { n: 'Season 3' }],
+    ['300', { a: '4 videodiscs (763 min.)' }],
+  ]),
+  '',
+);
+
+for (const [field, expected] of [
+  [['753', { a: 'Nintendo Switch' }], 'nsw'],
+  [['753', { a: 'Nintendo Switch 2' }], 'ns2'],
+  [['250', { a: 'PlayStation 5. Deluxe edition.' }], 'ps5'],
+  [['250', { a: 'Xbox Series X. Xbox One.' }], 'xb1'],
+  [['538', { a: 'System requirements: PlayStation 4 game console.' }], 'ps4'],
+  [['538', { a: 'System requirements: Windows 10.' }], ''],
+]) {
+  check(
+    `platform: ${JSON.stringify(field)}`,
+    component('version', 'm', [['245', { a: 'Title' }], field]),
+    expected,
+  );
+}
+
+// A number at the end of a film title is part of the title.
+for (const [type, a, expectedTitle, expectedVolume] of [
+  ['g', 'The equalizer 3 /', 'equalizer3', ''],
+  ['g', 'The 100.', '100', ''],
+  ['g', 'The equalizer. Season 3 /', 'equalizer', '3'],
+  ['g', 'Wallander [2]', 'wallander', '2'],
+  ['a', 'Demon slayer 3 /', 'demonslayer', '3'],
+]) {
+  const fields = [['245', { a }]];
+  check(`film number, title: ${type} ${a}`, component('title', type, fields), expectedTitle);
+  check(`film number, volume: ${type} ${a}`, component('volume', type, fields), expectedVolume);
+}
+
 // Unnumbered volumes: isolated ("u" + hash) only if the title is just the series title.
 
 for (const [title, others, isIsolated] of [
@@ -359,7 +472,7 @@ for (const [title, others, isIsolated] of [
 }
 
 check(
-  'series title in front only with a volume number',
+  'series title not put in front',
   component('title', 'a', [
     ['245', { a: 'The message' }],
     ['490', { a: 'Animorphs graphix' }],
