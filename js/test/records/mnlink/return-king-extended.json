@@ -1,0 +1,64 @@
+{
+  "leader": "00000ngm a2200000 i 4500",
+  "fields": [
+    {
+      "001": "return-king-extended"
+    },
+    {
+      "008": "210504t20042004nyu                 eng d"
+    },
+    {
+      "245": {
+        "ind1": "1",
+        "ind2": "0",
+        "subfields": [
+          {
+            "a": "The lord of the rings."
+          },
+          {
+            "p": "The return of the king"
+          }
+        ]
+      }
+    },
+    {
+      "250": {
+        "ind1": " ",
+        "ind2": " ",
+        "subfields": [
+          {
+            "a": "Special extended DVD edition."
+          }
+        ]
+      }
+    },
+    {
+      "264": {
+        "ind1": " ",
+        "ind2": "1",
+        "subfields": [
+          {
+            "a": "New York :"
+          },
+          {
+            "b": "New Line Home Entertainment,"
+          },
+          {
+            "c": "2004."
+          }
+        ]
+      }
+    },
+    {
+      "300": {
+        "ind1": " ",
+        "ind2": " ",
+        "subfields": [
+          {
+            "a": "1 videodisc (110 min.)"
+          }
+        ]
+      }
+    }
+  ]
+}

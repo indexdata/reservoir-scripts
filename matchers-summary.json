@@ -25,6 +25,11 @@
     "script": "js/matchers/malort/malort.mjs"
   },
   {
+    "name": "mnlink2027",
+    "type": "javascript",
+    "script": "js/matchers/mnlink2027/mnlink2027.mjs"
+  },
+  {
     "name": "shareInsts",
     "type": "javascript",
     "script": "js/matchers/shareInsts/shareInsts.mjs"

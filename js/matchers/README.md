@@ -32,6 +32,10 @@ The [js/matchers/malort](malort) creates single record clusters by returning an 
 
 The [js/matchers/isxn](isxn) for clustering simply around isbn/issn and allow searching on them via SRU.
 
+### mnlink2027
+
+The [js/matchers/mnlink2027](mnlink2027) implements the MNLINK 2027.1 match key, based on "goldrush2024". It returns a single matchkey, and does not use ISBNs or OCLC numbers.
+
 ### sharevde
 
 The [js/matchers/sharevde](sharevde) for clustering on both 996$9 works and instances URIs.

@@ -1,0 +1,81 @@
+{
+  "leader": "00000nam a2200000 i 4500",
+  "fields": [
+    {
+      "001": "demon-slayer-22"
+    },
+    {
+      "008": "210504t20202020nyu                 eng d"
+    },
+    {
+      "100": {
+        "ind1": "1",
+        "ind2": " ",
+        "subfields": [
+          {
+            "a": "Gotouge, Koyoharu,"
+          }
+        ]
+      }
+    },
+    {
+      "245": {
+        "ind1": "1",
+        "ind2": "0",
+        "subfields": [
+          {
+            "a": "Demon slayer ="
+          },
+          {
+            "b": "Kimetsu no yaiba."
+          },
+          {
+            "n": "Volume 22,"
+          },
+          {
+            "p": "The wheel of fate /"
+          }
+        ]
+      }
+    },
+    {
+      "250": {
+        "ind1": " ",
+        "ind2": " ",
+        "subfields": [
+          {
+            "a": "Shonen Jump edition."
+          }
+        ]
+      }
+    },
+    {
+      "264": {
+        "ind1": " ",
+        "ind2": "1",
+        "subfields": [
+          {
+            "a": "New York :"
+          },
+          {
+            "b": "VIZ Media, LLC,"
+          },
+          {
+            "c": "2020."
+          }
+        ]
+      }
+    },
+    {
+      "300": {
+        "ind1": " ",
+        "ind2": " ",
+        "subfields": [
+          {
+            "a": "300 pages"
+          }
+        ]
+      }
+    }
+  ]
+}

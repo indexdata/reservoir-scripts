@@ -1,0 +1,64 @@
+{
+  "leader": "00000nam a2200000 i 4500",
+  "fields": [
+    {
+      "001": "sandman-game-of-you"
+    },
+    {
+      "008": "210504t19931993nyu                 eng d"
+    },
+    {
+      "100": {
+        "ind1": "1",
+        "ind2": " ",
+        "subfields": [
+          {
+            "a": "Gaiman, Neil,"
+          }
+        ]
+      }
+    },
+    {
+      "245": {
+        "ind1": "1",
+        "ind2": "0",
+        "subfields": [
+          {
+            "a": "The Sandman :"
+          },
+          {
+            "b": "a game of you /"
+          }
+        ]
+      }
+    },
+    {
+      "264": {
+        "ind1": " ",
+        "ind2": "1",
+        "subfields": [
+          {
+            "a": "New York :"
+          },
+          {
+            "b": "DC Comics,"
+          },
+          {
+            "c": "1993."
+          }
+        ]
+      }
+    },
+    {
+      "300": {
+        "ind1": " ",
+        "ind2": " ",
+        "subfields": [
+          {
+            "a": "300 pages"
+          }
+        ]
+      }
+    }
+  ]
+}

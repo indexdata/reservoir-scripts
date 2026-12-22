@@ -9,6 +9,7 @@
     "test-goldrush2021": "node test/goldrush2021.mjs",
     "test-malort": "node test/malort.mjs",
     "test-isxn": "node test/isxn.mjs",
+    "test-mnlink2027": "node test/mnlink2027.mjs",
     "test-sharevde": "node test/sharevde.mjs",
     "test-shareInsts": "node test/shareInsts.mjs",
     "test-shareWorks": "node test/shareWorks.mjs"

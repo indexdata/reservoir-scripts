@@ -1,0 +1,75 @@
+{
+  "leader": "00000nam a2200000 i 4500",
+  "fields": [
+    {
+      "001": "paperback-hardcover"
+    },
+    {
+      "008": "210504t20112011nyu                 eng d"
+    },
+    {
+      "020": {
+        "ind1": " ",
+        "ind2": " ",
+        "subfields": [
+          {
+            "a": "0060513608"
+          }
+        ]
+      }
+    },
+    {
+      "100": {
+        "ind1": "1",
+        "ind2": " ",
+        "subfields": [
+          {
+            "a": "DeFede, Jim,"
+          }
+        ]
+      }
+    },
+    {
+      "245": {
+        "ind1": "1",
+        "ind2": "0",
+        "subfields": [
+          {
+            "a": "The day the world came to town :"
+          },
+          {
+            "b": "9/11 in Gander, Newfoundland /"
+          }
+        ]
+      }
+    },
+    {
+      "264": {
+        "ind1": " ",
+        "ind2": "1",
+        "subfields": [
+          {
+            "a": "New York :"
+          },
+          {
+            "b": "William Morrow,"
+          },
+          {
+            "c": "2011."
+          }
+        ]
+      }
+    },
+    {
+      "300": {
+        "ind1": " ",
+        "ind2": " ",
+        "subfields": [
+          {
+            "a": "244 pages ; 22 cm"
+          }
+        ]
+      }
+    }
+  ]
+}
