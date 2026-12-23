@@ -64,6 +64,8 @@ const GAME_PLATFORMS = [
   ['nds', /\bnintendo ds\b/],
 ];
 
+const SERIES_TAGS = ['490', '440', '830', '800', '810', '811'];
+
 // Dropped from the end of a series title: "Animorphs graphix" is the "Animorphs" series.
 const SERIES_QUALIFIERS = new Set([
   'graphix',
@@ -345,15 +347,16 @@ function doTitle(fieldData) {
   return padContent(fieldStr, 70);
 }
 
-function doPublicationYear(fieldData) {
+function doPublicationYear(fieldData, typeOfRecord) {
   let fieldStr = '';
   for (let n = 0; n < fieldData.length; n += 1) {
     if (fieldData[n] !== null) {
       let dataStr = '';
       if (n === 0) {
         const dateType = `${fieldData[n]}`.substring(6, 7);
-        if (dateType === 'r') {
-          // Try for date1 from field 008 -- reissue
+        if (dateType === 'r' || (dateType === 't' && typeOfRecord !== 'g')) {
+          // Try for date1 from field 008 -- reissue, or publication date before copyright date.
+          // Not for film, where date2 is what most records agree on.
           dataStr = `${fieldData[n]}`.substring(7, 11).replace(/[^0-9]/g, '');
           if (dataStr.match(/[1-9][0-9]{3}/) && dataStr !== '9999') {
             fieldStr = dataStr;
@@ -522,6 +525,10 @@ const TRAILING_UNITS_REGEX = new RegExp(
   'iu',
 );
 // At most three digits: "I survived the battle of D-Day, 1944" is not volume 1944.
+const ONLY_UNITS_REGEX = new RegExp(
+  `^[\\s\\[]*(?:the\\s+)?(?:complete\\s+)?${VOLUME_UNIT}(?:[\\s,.;:&]+${VOLUME_UNIT})*${CLOSERS}`,
+  'iu',
+);
 const TRAILING_NUMBER_REGEX = new RegExp(
   '[.,:;]*(?:\\s+[(\\[]*|[(\\[]+)' +
     `(\\d{1,3}(?:\\.\\d+)?(?:\\s*[-\\u2013]\\s*\\d{1,3})?)${CLOSERS}`,
@@ -678,12 +685,23 @@ function findTitleVolume(title, typeOfRecord) {
   return findTrailingVolume(title);
 }
 
-function getVolume(record, title, series, typeOfRecord) {
-  // The first source with a volume number wins.
+function getPartTitle(record) {
+  // The first 245$p, unless it is only a volume number: "Walker." + $p "Season one".
+  const part = getRelevantSubField(record, '245', 'p');
+  return part && !ONLY_UNITS_REGEX.test(normalizeAndUnaccent(part)) ? part : null;
+}
+
+function getTitleVolume(record, title, series, typeOfRecord) {
+  // The volume number in 245. The first subfield with one wins.
   const numbers = getSubfieldValues(record, ['245'], ['n']);
   let volume = parseVolume(numbers.join(' ; '));
   if (volume) {
     return volume;
+  }
+
+  const part = getRelevantSubField(record, '245', 'p');
+  if (part && numbers.length === 0 && !getPartTitle(record)) {
+    return parseVolume(part);
   }
 
   const remainder = normalizeAndUnaccent(getSubfieldValues(record, ['245'], ['b']).join(' ; '));
@@ -701,26 +719,33 @@ function getVolume(record, title, series, typeOfRecord) {
   for (const words of series) {
     volume ??= findVolumeAfterSeries(title, words)?.volume;
   }
-  if (volume) {
-    return volume;
-  }
+  return volume ?? null;
+}
 
-  // The series fields count only when the title doesn't say which work this is. Many records of
-  // the same novel leave the series number out, or name the series differently.
+function getSeriesNumber(record, title, series) {
+  // The number in a series field, for a title that is only the series title. Titles that say which
+  // work this is don't use it: many records of the same novel leave the number out, or name the
+  // series differently.
   if (!isSeriesTitle(record, title, series)) {
     return null;
   }
-  for (const tag of ['490', '440', '830', '800', '810', '811']) {
-    for (const value of getSubfieldValues(record, [tag], ['v'])) {
-      volume = parseVolume(value);
-      if (volume) {
-        return volume;
-      }
-    }
-    if (tag === '490') {
-      // The number typed into 490$a: "Animorphs graphix ; #4"
-      for (const value of getSubfieldValues(record, [tag], ['a'])) {
-        volume = findTrailingVolume(normalizeAndUnaccent(value))?.volume;
+  const titleForms = getSeriesForms(title);
+  for (const tag of SERIES_TAGS) {
+    for (const field of record.fields.filter((f) => f[tag]?.subfields)) {
+      const single = { fields: [{ [tag]: field[tag] }] };
+      const titles = getSeriesTitles(single);
+      // Only from the series the title names, not "Scholastic reader. Level 2".
+      const isSame =
+        series.length === 0 ||
+        titleForms.length === 0 ||
+        titles.flatMap(getSeriesForms).some((form) => titleForms.includes(form));
+      if (isSame) {
+        const values = getSubfieldValues(single, [tag], ['v']).map(parseVolume);
+        if (tag === '490') {
+          // The number typed into 490$a: "Animorphs graphix ; #4"
+          values.push(...titles.map((t) => findTrailingVolume(normalizeAndUnaccent(t))?.volume));
+        }
+        const volume = values.find(Boolean);
         if (volume) {
           return volume;
         }
@@ -749,6 +774,21 @@ function removeVolume(title, series, volume, typeOfRecord) {
   return title;
 }
 
+function getSeriesForms(text) {
+  // The part before ":" or "=" also counts: "Demon slayer = Kimetsu no yaiba".
+  return [text, text.split(/[:=]/)[0]].map((t) => toSeriesWords(t).join(' ')).filter(Boolean);
+}
+
+function namesMultivolumeImprint(record, tags) {
+  const text = [
+    ...getSeriesTitles(record),
+    ...getSubfieldValues(record, ['250'], ['a']),
+    ...getSubfieldValues(record, tags, ['b']),
+  ].join(' | ');
+  const words = ` ${toWords(text).join(' ')} `;
+  return MULTIVOLUME_IMPRINTS.some((name) => words.includes(` ${name} `));
+}
+
 function isSeriesTitle(record, title, series) {
   // True if 245$a is only the name of a series, so it doesn't say which volume this is.
   if (toWords(title).length === 0) {
@@ -763,17 +803,11 @@ function isSeriesTitle(record, title, series) {
     ) {
       return false;
     }
-    const text = [...getSeriesTitles(record), ...getSubfieldValues(record, ['250'], ['a'])].join(
-      ' | ',
-    );
-    const words = ` ${toWords(text).join(' ')} `;
-    return MULTIVOLUME_IMPRINTS.some((name) => words.includes(` ${name} `));
+    return namesMultivolumeImprint(record, []);
   }
-  // The part before ":" or "=" also counts: "Demon slayer = Kimetsu no yaiba".
-  const getForms = (text) => [text, text.split(/[:=]/)[0]].map((t) => toSeriesWords(t).join(' '));
-  const seriesForms = getSeriesTitles(record).flatMap(getForms).filter(Boolean);
+  const seriesForms = getSeriesTitles(record).flatMap(getSeriesForms);
   const remainder = getSubfieldValues(record, ['245'], ['b']).join(' ');
-  return [...getForms(title), toSeriesWords(`${title} ${remainder}`).join(' ')].some((form) =>
+  return [...getSeriesForms(title), toSeriesWords(`${title} ${remainder}`).join(' ')].some((form) =>
     seriesForms.includes(form),
   );
 }
@@ -798,7 +832,19 @@ function getRecordIdentity(record) {
   return `description|${description.join('|')}`;
 }
 
-function doVolume(record, title, series, volume) {
+function isStandalone(record, title, seriesNumber, subtitle, typeOfRecord) {
+  // For a title that is only the series title, with no volume number in 245: true if it is still
+  // clear which work this is. A film ("Pet sematary"), a subtitle ("Fly Guy presents : dogs"), or
+  // the first book of a series named after it ("Wingbearer ; 1"). Never for manga imprints.
+  return (
+    toWords(title).length > 0 &&
+    (typeOfRecord === 'g' ||
+      (!namesMultivolumeImprint(record, ['260', '264']) &&
+        (subtitle !== '' || seriesNumber === '1')))
+  );
+}
+
+function doVolume(record, title, series, volume, isKnownWork) {
   let fieldStr = volume ?? '';
   if (!volume) {
     const numbers = toWords(getSubfieldValues(record, ['245'], ['n']).join(' ')).join(' ');
@@ -806,7 +852,7 @@ function doVolume(record, title, series, volume) {
     if (numbers && toWords(title).length > 0) {
       // A $n that isn't a number ("Series A"). The same text matches, different texts don't.
       fieldStr = `n${shortHash(numbers, VOLUME_WIDTH - 1)}`;
-    } else if (!hasPart && isSeriesTitle(record, title, series)) {
+    } else if (!hasPart && !isKnownWork && isSeriesTitle(record, title, series)) {
       // Keep it in a cluster of its own.
       fieldStr = `u${shortHash(getRecordIdentity(record), VOLUME_WIDTH - 1)}`;
     }
@@ -843,7 +889,7 @@ function getSubtitle(record, title, typeOfRecord) {
 function getTitlePieces(record, title, series, volume, subtitle) {
   // 245$a, then the first 245$p or subtitle. The series title is used only when 245$a is empty.
   // Anywhere else it would split a book by whether, and how, the cataloger entered the series.
-  const pieces = [title, getRelevantSubField(record, '245', 'p') ?? subtitle];
+  const pieces = [title, getPartTitle(record) ?? subtitle];
   if (volume && series.length > 0 && toWords(title).length === 0) {
     pieces.unshift(series[0].join(' '));
   }
@@ -951,7 +997,8 @@ function doPublisher(record, typeOfRecord) {
   name = name.replace(/[\s,]+(?:an?|and)\s+(?:imprint|division)\s+of\b.*$/, '');
 
   let words = toWords(name);
-  if (words[0] === 'the') {
+  // "A Tordotcom book"
+  if (words.length > 1 && ['the', 'a', 'an'].includes(words[0])) {
     words.shift();
   }
   const significant = words.filter((word) => !PUBLISHER_NOISE_WORDS.has(word));
@@ -992,6 +1039,33 @@ function doFormat(record, typeOfRecord) {
   return isLargePrint ? 'l' : '_';
 }
 
+function getMusicArtist(record) {
+  // For music with no 1XX, where the artist is often only an added entry: the 7XX name that comes
+  // first in 245$c ("'Tis the season / Jimmy Buffett"), else the only one. Null if unclear.
+  const names = record.fields
+    .flatMap((field) => [field['700'], field['710'], field['711']])
+    // With a $t it is a work on the album, not the artist.
+    .filter((field) => field?.subfields && !field.subfields.some((subfield) => subfield.t))
+    .map((field) => field.subfields.find((subfield) => subfield.a)?.a)
+    .filter((name) => typeof name === 'string');
+  const credits = ` ${toWords(getSubfieldValues(record, ['245'], ['c']).join(' ')).join(' ')} `;
+  let artist = null;
+  let first = Number.POSITIVE_INFINITY;
+  for (const name of names) {
+    // "Buffett, Jimmy," is looked for as "buffett", "Lumineers (Musical group)" as "lumineers".
+    const words = toWords(name.replace(/\(.*?\)/g, '').split(',')[0]);
+    if (words[0] === 'the') {
+      words.shift();
+    }
+    const position = words.length > 0 ? credits.indexOf(` ${words.join(' ')} `) : -1;
+    if (position >= 0 && position < first) {
+      artist = name;
+      first = position;
+    }
+  }
+  return artist ?? (names.length === 1 ? names[0] : null);
+}
+
 function getRunningTime(record) {
   // Minutes, from 300$a ("1 videodisc (1 hr., 50 min.)"), else 008/18-20. Null if not given.
   const extent = getText(record, ['300'], ['a']);
@@ -1022,12 +1096,11 @@ function doVersion(record, typeOfRecord, volume) {
   if (typeOfRecord === 'm') {
     fieldStr = getPlatform(record);
   } else if (typeOfRecord === 'g' && !volume) {
-    // Films: running time to the nearest 15 minutes, because copies differ by a minute or so.
-    // Longer than four hours is a series. Not used with a season number: those times vary more.
+    // Films: running time in steps of 25 minutes, because copies often differ by a few minutes. The
+    // steps change at 64, 89, 114 and 139, which few films are close to. Over four hours: a series. Not used with a season number: those times vary more.
     const minutes = getRunningTime(record);
     if (minutes) {
-      const quarters = Math.max(1, Math.round(minutes / 15));
-      fieldStr = quarters > 16 ? 'tv' : `${quarters}`;
+      fieldStr = minutes > 240 ? 'tv' : `${Math.floor((minutes + 11) / 25)}`;
     }
   }
   return padContent(fieldStr, 3);
@@ -1077,10 +1150,18 @@ export function matchkey(record) {
   const typeOfRecord = doTypeOfRecord(marcObj.leader);
   const series = getSeries(marcObj);
   const title = normalizeAndUnaccent(getRelevantSubField(marcObj, '245', 'a')) ?? '';
-  const volume = getVolume(marcObj, title, series, typeOfRecord);
+  const titleVolume = getTitleVolume(marcObj, title, series, typeOfRecord);
+  const seriesNumber = titleVolume ? null : getSeriesNumber(marcObj, title, series);
   // Without a volume number or part title, 245$b may be all that tells two works apart:
   // "The Sandman : worlds' end" and "The Sandman : a game of you".
-  const subtitle = volume ? '' : getSubtitle(marcObj, title, typeOfRecord);
+  const subtitle =
+    titleVolume || (seriesNumber && namesMultivolumeImprint(marcObj, ['260', '264']))
+      ? ''
+      : getSubtitle(marcObj, title, typeOfRecord);
+  const isKnownWork = isStandalone(marcObj, title, seriesNumber, subtitle, typeOfRecord);
+  // Copies of a first book often leave out that it is number 1.
+  const isFirstBook = seriesNumber === '1' && isKnownWork && !getPartTitle(marcObj);
+  const volume = titleVolume ?? (isFirstBook ? null : seriesNumber);
 
   const components = [
     doTitle(
@@ -1092,22 +1173,28 @@ export function matchkey(record) {
         subtitle,
       ),
     ), // 70
-    doPublicationYear([
-      getField(marcObj, '008'),
-      getRelevantSubField(marcObj, '264', 'c'),
-      getRelevantSubField(marcObj, '260', 'c'),
-    ]), // 4
+    doPublicationYear(
+      [
+        getField(marcObj, '008'),
+        getRelevantSubField(marcObj, '264', 'c'),
+        getRelevantSubField(marcObj, '260', 'c'),
+      ],
+      typeOfRecord,
+    ), // 4
     doEdition(marcObj, typeOfRecord), // 7
     doPublisher(marcObj, typeOfRecord), // 5
     typeOfRecord, // 1
     doTitlePart(getMultiSubfields(marcObj, '245', 'p')), // 30
-    doVolume(marcObj, title, series, volume), // 8
+    doVolume(marcObj, title, series, volume, isKnownWork), // 8
     doAuthor([
       getField(marcObj, '100', 'a'),
       getField(marcObj, '110', 'a'),
       getField(marcObj, '111', 'a'),
       // Films often have a uniform title in one record and not in the next.
       typeOfRecord === 'g' ? null : getField(marcObj, '130', 'a'),
+      typeOfRecord === 'j' && !['100', '110', '111', '130'].some((tag) => hasField(marcObj, tag))
+        ? getMusicArtist(marcObj)
+        : null,
     ]), // 5
     doInclusiveDates(getRelevantSubField(marcObj, '245', 'f')), // 15
     doFormat(marcObj, typeOfRecord), // 1

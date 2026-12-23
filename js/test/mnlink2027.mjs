@@ -104,10 +104,12 @@ checkDifferent('sandman-worlds-end', 'sandman-game-of-you');
 
 const POSITIONS = {
   title: [0, 70],
+  year: [70, 74],
   edition: [74, 81],
   publisher: [81, 86],
   type: [86, 87],
   volume: [117, 125],
+  author: [125, 130],
   format: [145, 146],
   version: [146, 149],
 };
@@ -371,11 +373,12 @@ for (const [type, field, expected] of [
 // Same title and year, but different works or versions.
 
 for (const [type, extent, expected] of [
-  ['g', '1 videodisc (approximately 128 min.)', '9'],
-  ['g', '1 videodisc (ca. 90 min.)', '6'],
-  ['g', '1 videodisc (89 minutes)', '6'],
-  ['g', '1 videodisc (1 hr., 50 min.)', '7'],
-  ['g', '1 videodisc (2 hours)', '8'],
+  ['g', '1 videodisc (approximately 128 min.)', '5'],
+  ['g', '1 videodisc (ca. 90 min.)', '4'],
+  ['g', '1 videodisc (100 minutes)', '4'],
+  ['g', '1 videodisc (86 minutes)', '3'],
+  ['g', '1 videodisc (1 hr., 50 min.)', '4'],
+  ['g', '1 videodisc (2 hours)', '5'],
   ['g', '2 videodiscs (285 min.)', 'tv'],
   ['g', '1 videodisc', ''],
   ['i', '4 audio discs (300 min.)', ''],
@@ -395,7 +398,7 @@ check(
     ['008', '210504s2017    nyu110            vleng d'],
     ['245', { a: 'Title' }],
   ]),
-  '7',
+  '4',
 );
 check(
   'running time not used with a season number',
@@ -420,6 +423,174 @@ for (const [field, expected] of [
     expected,
   );
 }
+
+// Rules from the review of the test pool.
+
+for (const [name, fields1, fields2, isSame] of [
+  [
+    'first book of a series named after it',
+    [
+      ['245', { a: 'Wingbearer' }],
+      ['490', { a: 'Wingbearer ;' }, { v: 'book 1' }],
+    ],
+    [['245', { a: 'Wingbearer' }]],
+    true,
+  ],
+  [
+    'second book is not the first',
+    [
+      ['245', { a: 'Wingbearer' }],
+      ['490', { a: 'Wingbearer ;' }, { v: 'book 2' }],
+    ],
+    [['245', { a: 'Wingbearer' }]],
+    false,
+  ],
+  [
+    'first volume from a manga imprint keeps its number',
+    [
+      ['245', { a: 'Naruto' }],
+      ['264', { b: 'Viz,' }],
+      ['490', { a: 'Naruto ;' }, { v: '1' }],
+    ],
+    [
+      ['245', { a: 'Naruto.' }, { n: 'Vol. 1' }],
+      ['264', { b: 'Viz,' }],
+    ],
+    true,
+  ],
+  [
+    'level of a reader series is not a volume',
+    [
+      ['245', { a: 'Fly Guy presents :' }, { b: 'dogs' }],
+      ['490', { a: 'Fly Guy presents' }],
+      ['490', { a: 'Scholastic reader. Level 2' }],
+    ],
+    [
+      ['245', { a: 'Fly Guy presents :' }, { b: 'dogs' }],
+      ['490', { a: 'Fly Guy presents' }],
+    ],
+    true,
+  ],
+  [
+    'title as subtitle or part title, number in the series',
+    [
+      ['245', { a: 'Cat Kid :' }, { b: 'on purpose' }],
+      ['490', { a: 'Cat Kid ;' }, { v: '3' }],
+    ],
+    [
+      ['245', { a: 'Cat Kid.' }, { p: 'On purpose' }],
+      ['490', { a: 'Cat Kid ;' }, { v: '3' }],
+    ],
+    true,
+  ],
+  [
+    'publisher with "A" in front',
+    [
+      ['245', { a: 'Title' }],
+      ['264', { b: 'A Tordotcom Book, published by Tom Doherty Associates,' }],
+    ],
+    [
+      ['245', { a: 'Title' }],
+      ['264', { b: 'Tor Dot Com, Tor Publishing Group,' }],
+    ],
+    true,
+  ],
+  [
+    'publication year, not copyright year',
+    [
+      ['008', '210504t20222020nyu'],
+      ['245', { a: 'Title' }],
+    ],
+    [
+      ['008', '210504r20222020nyu'],
+      ['245', { a: 'Title' }],
+    ],
+    true,
+  ],
+]) {
+  const [key1, key2] = [fields1, fields2].map((fields) =>
+    ['title', 'year', 'publisher', 'volume'].map((part) => component(part, 'a', fields)).join('|'),
+  );
+  check(`review: ${name}: ${key1} / ${key2}`, key1 === key2, isSame);
+}
+check(
+  'season in $p',
+  ['title', 'volume']
+    .map((part) =>
+      component(part, 'g', [['245', { a: 'The 100.' }, { p: 'The complete first season' }]]),
+    )
+    .join(),
+  '100,1',
+);
+check(
+  'film with the title of its series is not isolated',
+  component('volume', 'g', [
+    ['245', { a: 'Pet sematary' }],
+    ['490', { a: 'Pet sematary' }],
+  ]),
+  '',
+);
+
+// Music with no 1XX: the artist from 7XX.
+for (const [type, credit, names, expected] of [
+  ['j', 'Jimmy Buffett.', [['700', 'Buffett, Jimmy,']], 'buffe'],
+  [
+    'j',
+    'Jordan Smith.',
+    [
+      ['710', 'Mormon Tabernacle Choir,'],
+      ['700', 'Smith, Jordan,'],
+    ],
+    'smith',
+  ],
+  ['j', 'the Lumineers.', [['710', 'Lumineers (Musical group)']], 'lumin'],
+  [
+    'j',
+    'Van Morrison and Joey DeFrancesco.',
+    [
+      ['700', 'DeFrancesco, Joey,'],
+      ['700', 'Morrison, Van,'],
+    ],
+    'morri',
+  ],
+  ['j', '', [['700', 'Lunn, John,']], 'lunnj'],
+  [
+    'j',
+    'various artists.',
+    [
+      ['700', 'Bowie, David,'],
+      ['700', 'Jackson, Michael,'],
+    ],
+    '',
+  ],
+  [
+    'j',
+    'Jordan Smith.',
+    [
+      ['100', 'Porter, Gregory,'],
+      ['700', 'Smith, Jordan,'],
+    ],
+    'porte',
+  ],
+  ['a', 'Jordan Smith.', [['700', 'Smith, Jordan,']], ''],
+]) {
+  check(
+    `music artist: ${type} ${JSON.stringify([credit, names])}`,
+    component('author', type, [
+      ['245', { a: 'Title /' }, { c: credit }],
+      ...names.map(([tag, a]) => [tag, { a }]),
+    ]),
+    expected,
+  );
+}
+check(
+  'music artist: not a 700 with $t',
+  component('author', 'j', [
+    ['245', { a: 'Title' }],
+    ['700', { a: 'Bach, Johann Sebastian,' }, { t: 'Suites' }],
+  ]),
+  '',
+);
 
 // A number at the end of a film title is part of the title.
 for (const [type, a, expectedTitle, expectedVolume] of [
@@ -447,7 +618,17 @@ for (const [title, others, isIsolated] of [
     [['250', { a: 'Shonen Jump edition.' }]],
     true,
   ],
-  [[{ a: 'Demon slayer :' }, { b: 'kimetsu no yaiba /' }], [['490', { a: 'Demon slayer' }]], true],
+  [
+    [{ a: 'Demon slayer :' }, { b: 'kimetsu no yaiba /' }],
+    [
+      ['264', { b: 'Viz Media,' }],
+      ['490', { a: 'Demon slayer' }],
+    ],
+    true,
+  ],
+  // Not a manga imprint, and the subtitle says which book it is.
+  [[{ a: 'Fly Guy presents :' }, { b: 'dogs /' }], [['490', { a: 'Fly Guy presents' }]], false],
+  [[{ a: 'Wingbearer' }], [['490', { a: 'Wingbearer ;' }, { v: 'book 1' }]], false],
   [[{ a: 'Demon slayer' }], [['490', { a: 'Demon slayer = Kimetsu no yaiba' }]], true],
   [[{ a: 'Warriors, the graphic novel' }], [['830', { a: 'Warriors (Graphic novel)' }]], true],
   [[{ a: 'Animorphs' }], [['800', { a: 'Applegate, K. A.' }, { t: 'Animorphs.' }]], true],

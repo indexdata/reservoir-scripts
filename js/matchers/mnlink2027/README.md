@@ -11,13 +11,13 @@ In order, padded with underscores.
 | Component | Width | Source | Compared with goldrush2024 |
 |---|---|---|---|
 | Title | 70 | 245$a (series title if it is empty), first 245$p or distinctive 245$b | volume numbers removed; 245$b only as described below |
-| Year | 4 | 008, 264$c, 260$c | same |
+| Year | 4 | 008, 264$c, 260$c | same, except that the publication year wins over the copyright year (008/06 = t), other than for film |
 | Edition | 7 | 250 | number (3), then flags `r` revised, `a` abridged, `x` extended (film), `m` remaster or anniversary (music) |
 | Publisher | 5 | 264$b, 260$b | normalized; blank for film and sound (leader/06 g, i, j) |
 | Type of record | 1 | Leader/06 | always one character |
 | Title part | 30 | 245$p after the first | same |
 | Volume | 8 | 245$n, 245$b, 245$a, then 490, 440, 8XX$v if 245$a is only the series title | replaces title number |
-| Author | 5 | 100, 110, 111, 130 $a | no 130 for film (leader/06 g) |
+| Author | 5 | 100, 110, 111, 130 $a; for music with none of these, 700, 710, 711 $a | no 130 for film (leader/06 g); added entries for music (leader/06 j) |
 | Inclusive dates | 15 | 245$f | same |
 | Format | 1 | see below | new: `l` large print, `b` Blu-ray |
 | Version | 3 | 300$a or 008/18-20; 753, 250, 538 | new: running time for film without a season number, console for games (leader/06 m). See below |
@@ -30,7 +30,7 @@ Pagination is gone.
 
 These keep apart different works with the same title and year.
 
-- `6`, `7`, `9`: a film's running time, to the nearest 15 minutes (90, 105, 135). `tv`: over four hours. This separates the 1992 and 2019 "Aladdin", both released on disc in 2019. Blank if there is a season number, because those times vary more, or if no time is given.
+- `3`, `4`, `5`: a film's running time, in steps of 25 minutes (64, 89, 114, 139...). `tv`: over four hours. This separates the 1992 and 2019 "Aladdin", both released on disc in 2019. Blank if there is a season number, because those times vary more, or if no time is given.
 - `nsw`, `ps5`, `xb1`: a game's console.
 
 ## Volume values
@@ -40,12 +40,16 @@ These keep apart different works with the same title and year.
 - `h` + hash: too long to fit. Hash of the normalized volume only.
 - `u` + hash: an unidentified volume of a series, kept in a cluster of its own. See below.
 
+### Series numbers
+
+A number in 490, 440 or 8XX is used only if 245$a is just the title of that same series. So "Scholastic reader. Level 2" is not a volume. Number 1 is dropped when there is no 245$p, because copies of a first book ("Wingbearer") often leave it out. Manga imprints keep it.
+
 ### Unidentified volumes
 
-A record gets a `u` value only if it has no volume number, no 245$n text and no 245$p, and its title is just the series title. That means one of:
+A record gets a `u` value only if it has no volume number, no 245$n text and no 245$p, and its title is just the series title. A film is never one, nor is a record with a distinctive 245$b ("Fly Guy presents : dogs"), unless a manga imprint is named in a series field, 250 or the publisher. Otherwise, it means one of:
 
 - 245$a is empty.
-- 245$a, or its part before ":" or "=", equals a series title from 490, 440 or 8XX. The subtitle doesn't count, because "Demon slayer : kimetsu no yaiba" still doesn't say which volume it is.
+- 245$a, or its part before ":" or "=", equals a series title from 490, 440 or 8XX.
 - The only series named in 490, 440 or 8XX is an imprint, or there is none, and one of those fields or 250 names an imprint in `MULTIVOLUME_IMPRINTS`, such as "Shonen Jump". A 245$a with a volume number inside it, such as "Demon slayer Volume 16, Undying", is not isolated.
 
 The hash is made from 001 + 003, so editing other fields doesn't move the record. A 001 is not used if it has no 003, if 003 is OCoLC, or if it starts with ocm, ocn or on, because it may be an OCLC number. Those records use their description instead (fields 100 to 589). Two such records with identical descriptions share a key, and editing the description changes it.
@@ -60,14 +64,14 @@ The hash is made from 001 + 003, so editing other fields doesn't move the record
 - **Large print** is also recognized in 245 (including $h), 260/264, 650 and 655. 245$h is only read as evidence and is not in the key.
 - **Extended** is also recognized in 245, and **abridged** audiobooks in 245, 300 and 500, since 250 is often blank.
 - **Publisher** prefers a 264 with second indicator 1. "Publisher not identified" counts as blank.
+- **Music artist**: about a quarter of music records have no 1XX. For those, the author is the 7XX name that comes first in 245$c, or the only 7XX name. It is blank if neither applies, as for most compilations and soundtracks.
 
 ## Known limits
 
 - The title is cut at 70 characters, as in goldrush2024, so works that differ only after that point match.
 - **The series fields count only when 245$a is just the series title**, as in "Demon slayer" with 490 "Demon slayer ; 16". Otherwise a novel would be split by whether, and how, the cataloger entered the series: "Bark of night" with and without "Andy Carpenter ; 19". The cost is that "The message" with 490 "Animorphs ; 4" doesn't match "Animorphs. 4, The message".
-- Two copies of one film don't match if their running times round to different quarter hours (124 and 130 minutes), or if only one gives a time.
+- Two copies of one film don't match if their running times fall in different steps (88 and 91 minutes), or if only one gives a time. Two different films with the same title and year match if their times are close.
 - For film, a plain number at the end of 245$a is part of the title: "The equalizer 3" is not season 3 of "The equalizer". So "Cars 3" doesn't match "Cars" with $n "3".
-- A first volume named after its series ("Wingbearer" with 490 "Wingbearer ; 1") doesn't match a copy with no series field.
 - An unnumbered volume with no series field and no imprint in 250 can't be recognized, so it can match other such volumes.
 - DVD, VHS and other video share one format value. So do CD, cassette and other audio. 3D and 4K discs count as ordinary Blu-ray.
 - Records with miscoded Leader/06 stay apart.
